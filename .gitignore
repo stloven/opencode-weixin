@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# Local OpenCode configuration and state
+opencode.json
+.opencode/
+.env
+.env.*

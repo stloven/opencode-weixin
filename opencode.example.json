@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "/absolute/path/to/opencode-weixin",
+      "options": {
+        "sessionMode": "dedicated",
+        "logLevel": "info"
+      }
+    }
+  ]
+}
