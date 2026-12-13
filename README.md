@@ -11,9 +11,10 @@ npm 包：`@stloven/opencode-weixin` · 仓库：[stloven/opencode-weixin](https
 - 白名单、去重、typing、长回复分片、断线重连、单实例长轮询
 - `/wx-login`、`/wx-status`、`/wx-use`、`/wx-logout` 命令
 - 图片/文件/视频双向：入站自动下载给 agent，出站用 `[[send-image:<path>]]` 等指令回传
-- 权限审批转发到微信（回复 1/2/3）、执行进度消息、`question` 表单逐字段填写
+- 权限审批转发到微信（回复 1/2/3）、`question` 表单逐字段填写
+- 只推送最终结果与审批/表单这类必要过程，不发送“正在思考/正在执行”等进度消息，尽量少占用微信主动推送配额
 
-当前是 M2（媒体双向、远程审批、进度、表单、语音转写）。TUI 二维码弹窗、状态页和 push 通知接管在 M3。
+当前是 M2（媒体双向、远程审批、表单、语音转写）。TUI 二维码弹窗、状态页和 push 通知接管在 M3。
 
 ## 环境要求
 
@@ -194,8 +195,6 @@ git clone https://github.com/stloven/opencode-weixin.git
 | `turnTimeoutMs` | `1800000` | 等待 agent 完成的超时；超时后仍会把迟到结果发回 |
 | `media` | `true` | 入站媒体下载 + 出站媒体指令 |
 | `mediaMaxBytes` | `20971520` | 单个媒体文件大小上限（入站与出站，默认 20 MB） |
-| `progress` | `true` | 是否发送“正在思考/正在执行”进度消息（每回合最多 20 条） |
-| `progressIntervalMs` | `3000` | 同一会话进度消息的最小间隔（毫秒，最小 1000） |
 | `remotePermission` | `true` | 是否把权限审批转发到微信 |
 | `forms` | `true` | 是否把 `question` 表单转发到微信 |
 | `formTimeoutMs` | `900000` | 微信侧表单超时（默认 15 分钟）；0 表示不超时 |
@@ -242,7 +241,7 @@ npm test
 - 回复提取与分片、去重、会话映射、锁、队列串行；
 - 媒体保存、出站指令解析与路径越界拦截、SDK SendContent 映射；
 - 权限审批 FIFO 与 1/2/3 解析、表单逐字段问答/取消/超时；
-- 入站图片→prompt 附件、出站媒体、审批/表单事件、进度消息；
+- 入站图片→prompt 附件、出站媒体、审批/表单事件、不推送过程性消息；
 - 用本地假 iLink 服务跑通“登录 → 收消息 → 回复”全链路。
 
 查看插件是否加载：
@@ -300,7 +299,7 @@ opencode service restart
 ## 路线图
 
 - M1（完成）：扫码登录、文本双向、专用/共享会话、命令、去重、分片、typing、重连、单实例锁。
-- M2（完成）：图片/文件/视频双向、`permission.asked` → 微信 1/2/3 远程审批、进度消息、`question` 表单转发、共享会话完善、语音转写。
+- M2（完成）：图片/文件/视频双向、`permission.asked` → 微信 1/2/3 远程审批、`question` 表单转发、共享会话完善、语音转写。
 - M3：TUI 二维码弹窗/状态栏、RPC 状态页、`push` 通知接管。
 
 ## 贡献

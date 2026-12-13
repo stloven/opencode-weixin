@@ -489,21 +489,25 @@ test("form.created is forwarded and option indexes are replied", async () => {
   bridge.stop()
 })
 
-test("tool progress is sent while a turn is pending", async () => {
+test("progress events do not push WeChat messages", async () => {
   const { bridge, transport, sessions, events } = await makeBridge()
 
   await transport.emit(message("m11", "hi"))
   await waitFor(() => sessions.prompts.length === 1)
 
+  events.push({ type: "session.step.started", data: { sessionID: "ses_1" } })
   events.push({
     type: "session.tool.input.started",
     data: { sessionID: "ses_1", name: "bash" },
   })
-  await waitFor(() => transport.replies.some((text) => text.includes("bash")))
-  assert.ok(transport.replies.some((text) => text.includes("正在执行")))
+  await new Promise((resolve) => setTimeout(resolve, 100))
+
+  // 过程性消息全部去掉，回合进行中不应有任何推送。
+  assert.equal(transport.replies.length, 0)
 
   finishTurn(sessions, events, "done", 1000)
   await waitFor(() => transport.replies.includes("done"))
+  assert.deepEqual(transport.replies, ["done"])
   bridge.stop()
 })
 

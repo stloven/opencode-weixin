@@ -24,12 +24,7 @@ const EVENT_TYPES = [
   "form.created",
   "form.replied",
   "form.cancelled",
-  "session.tool.input.started",
-  "session.step.started",
 ] as const
-
-/** 每个微信回合最多发送的进度条数。 */
-const MAX_PROGRESS_PER_TURN = 20
 
 /** 单条回复最多携带的出站媒体数量。 */
 const MAX_MEDIA_PER_REPLY = 10
@@ -55,7 +50,6 @@ interface BridgeEventData {
   action?: string
   resources?: string[]
   message?: string
-  name?: string
   error?: { message?: string }
   form?: {
     id?: string
@@ -74,8 +68,6 @@ interface PendingTurn {
   userId: string
   messageID: string
   timedOut: boolean
-  progressCount: number
-  progressAt: number
   resolve: () => void
   reject: (error: Error) => void
   late: () => Promise<void>
@@ -98,7 +90,6 @@ export interface BridgeStatus {
   pending: number
   pendingPermissions: number
   pendingForms: number
-  progress: boolean
   binding?: Binding
   transport: ReturnType<Transport["status"]>
   lastInboundAt?: number
@@ -214,7 +205,6 @@ export class Bridge {
       pending: this.pending.size,
       pendingPermissions: this.permissions.pendingCount(),
       pendingForms: this.forms.pendingCount(),
-      progress: this.options.progress,
       binding: this.getBinding(),
       transport: this.transport.status(),
       lastInboundAt: this.lastInboundAt || undefined,
@@ -296,11 +286,6 @@ export class Bridge {
             continue
           }
 
-          if (event.type === "session.tool.input.started" || event.type === "session.step.started") {
-            await this.reportProgress(event.type, data)
-            continue
-          }
-
           if (!sessionID) continue
           const turn = this.pending.get(sessionID)
           if (!turn) continue
@@ -351,35 +336,6 @@ export class Bridge {
     }
   }
 
-  private async reportProgress(
-    type: "session.tool.input.started" | "session.step.started",
-    data: BridgeEventData,
-  ): Promise<void> {
-    if (!this.options.progress) return
-    if (!data.sessionID) return
-    const turn = this.pending.get(data.sessionID)
-    if (!turn) return
-    if (turn.progressCount >= MAX_PROGRESS_PER_TURN) return
-
-    const now = Date.now()
-    if (turn.progressAt !== 0 && now - turn.progressAt < this.options.progressIntervalMs) return
-
-    const text =
-      type === "session.step.started"
-        ? "🤔 正在思考…"
-        : data.name?.trim()
-          ? `🔧 正在执行：${data.name.trim()}`
-          : "🔧 正在执行工具…"
-
-    turn.progressAt = now
-    try {
-      await this.transport.sendText(turn.userId, text)
-      turn.progressCount += 1
-    } catch (error) {
-      this.logger.debug("发送进度消息失败", error)
-    }
-  }
-
   private settleTurn(sessionID: string, turn: PendingTurn, ok: boolean, error?: string): void {
     if (turn.timer) {
       clearTimeout(turn.timer)
@@ -421,8 +377,6 @@ export class Bridge {
       userId: message.userId,
       messageID: message.id,
       timedOut: false,
-      progressCount: 0,
-      progressAt: 0,
       resolve: resolveTurn,
       reject: rejectTurn,
       late: deliver,

@@ -285,7 +285,6 @@ export class Runtime {
       `轮询：${polling}`,
       `待完成回合：${bridge?.pending ?? 0}`,
       `媒体：${this.options.media ? "开" : "关"}`,
-      `进度：${this.options.progress ? "开" : "关"}`,
       `远程审批：${this.options.remotePermission ? "开" : "关"}`,
       `表单转发：${this.options.forms ? "开" : "关"}`,
       `待审批/待填表单：${bridge?.pendingPermissions ?? 0}/${bridge?.pendingForms ?? 0}`,

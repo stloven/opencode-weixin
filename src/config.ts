@@ -28,8 +28,6 @@ export interface ResolvedOptions {
   verifyPin: boolean
   media: boolean
   mediaMaxBytes: number
-  progress: boolean
-  progressIntervalMs: number
   remotePermission: boolean
   forms: boolean
   formTimeoutMs: number
@@ -99,8 +97,6 @@ export function resolveOptions(raw: unknown): ResolvedOptions {
     verifyPin: asBoolean(options.verifyPin, false),
     media: asBoolean(options.media, true),
     mediaMaxBytes: Math.floor(asNumber(options.mediaMaxBytes, 20 * 1024 * 1024, 1)),
-    progress: asBoolean(options.progress, true),
-    progressIntervalMs: Math.max(1000, Math.floor(asNumber(options.progressIntervalMs, 3000, 0))),
     remotePermission: asBoolean(options.remotePermission, true),
     forms: asBoolean(options.forms, true),
     formTimeoutMs: Math.floor(asNumber(options.formTimeoutMs, 15 * 60 * 1000, 0)),

@@ -12,7 +12,7 @@
 - 默认“每个微信用户一个专用会话”，支持 `--shared` 绑定到当前 TUI 会话。
 - 白名单、消息去重、长回复分片、typing、断线重连、单实例长轮询。
 - M2：入站图片/文件/视频下载、出站媒体指令回传、`permission.asked` 微信 1/2/3 审批、
-  执行进度消息、`question` 表单逐字段转发。
+  `question` 表单逐字段转发。
 
 非目标：
 
@@ -111,16 +111,16 @@ form.created → FormBroker.created
 /cancel 或 formTimeoutMs 到期 → session.form.cancel → 提示已取消/已超时
 ```
 
-进度节流：
+推送条数与过程消息：
 
 ```
-session.step.started / session.tool.input.started
-  → 仅当 sessionID 在 pending（微信回合）且 progress 开启
-  → 距上次进度 ≥ progressIntervalMs，且本回合未超过 20 条
-  → sendText：🤔 正在思考… / 🔧 正在执行：<tool>
+微信主动推送有配额（用户发一条消息后可推送 10 条，用户再发一条重置）。
+  → 不发送“正在思考/正在执行”等进度消息
+  → 只在两种时机推送：最终结果；审批/表单等产生最终结果所必需的过程
+  → 保活只依赖 typing（独立接口，不占消息条数）
 ```
 
-发送进度失败只记 debug 日志，不影响回合结果。
+这样每个回合的推送基本等于“一问一答”，除审批/表单外不会额外消耗配额。
 
 ## 4. 登录时序
 
@@ -165,7 +165,7 @@ src/paths.ts        状态目录、文件路径
 src/store.ts        JSON 文件读写、binding、session map、去重
 src/lock.ts         单实例锁 + 心跳
 src/transport.ts    Transport 接口 + WechatSdkTransport 实现（含登录/凭据）
-src/bridge.ts       入站消息 → prompt → 等完成 → 回复；媒体/审批/表单/进度编排
+src/bridge.ts       入站消息 → prompt → 等完成 → 回复；媒体/审批/表单编排
 src/media.ts        入站媒体落盘、出站媒体指令解析、过期媒体清理
 src/permissions.ts  permission.asked → 微信 1/2/3 → permission.reply
 src/forms.ts        question 表单逐字段转发 → session.form.reply/cancel
@@ -277,14 +277,14 @@ M1 验收：
 - 单测覆盖：去重、session 映射、分片、队列串行、命令解析。
 - 真实环境：插件加载无报错；扫码后微信发一条消息能收到 agent 回复。
 
-M2（已完成）：媒体双向、远程权限审批、进度消息、`question` 表单转发、共享会话完善。
+M2（已完成）：媒体双向、远程权限审批、`question` 表单转发、共享会话完善。
 
 M2 验收：
 
 - `npm run typecheck` 通过。
 - 单测覆盖：媒体落盘/魔数嗅探/指令解析/越界与超大拒绝（入站出站）、审批 1/2/3 与 FIFO、
   表单逐字段与超时取消、超时后队列继续阻塞与恢复、`stop` 清理 pending、共享模式执行结果归属、
-  transport 媒体映射、bridge 入站媒体与审批/表单/进度集成。
+  transport 媒体映射、bridge 入站媒体与审批/表单集成。
 - 真实环境：微信发图片能在会话里看到附件；agent 输出 `[[send-image:...]]` 能收到图片；
   权限请求能收到卡片且回复 1/2/3 生效；表单能逐字段填完或被 `/cancel` 取消。
 
