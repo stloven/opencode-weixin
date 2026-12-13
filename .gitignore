@@ -9,3 +9,4 @@ opencode.json
 .opencode/
 .env
 .env.*
+AGENTS.md

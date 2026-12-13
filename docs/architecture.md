@@ -33,7 +33,7 @@
 |---|---|
 | 微信 ClawBot / iLink | 通道、扫码、`context_token`、24h 窗口、消息频率限制 |
 | `@wechatbot/wechatbot` | QR 状态机、token 与游标持久化、长轮询、媒体加解密、typing |
-| 本插件 | 绑定、白名单、去重、会话映射、串行化、格式化、权限转发、错误提示、单实例锁 |
+| 本插件 | 绑定、白名单、去重、会话映射、串行化、格式化、权限转发、文件发送工具、错误提示、单实例锁 |
 | OpenCode server | 会话、上下文、模型、工具、权限引擎、事件流 |
 | TUI | 展示会话、执行 `/wx-*` 命令；不是插件宿主 |
 
@@ -87,6 +87,19 @@ deliverReply
 
 `planOutboundMedia` 会先 `realpath` 再按路径分隔符做前缀匹配，越界、缺失、非普通文件、
 超过 `mediaMaxBytes` 的指令会被移除并生成一条中文告警。
+
+出站文件工具：
+
+```
+agent 调用 wechat_send_file({ path })
+  → sessionID 对应的微信 userId（shared 模式取绑定用户）
+  → resolveOutboundFile：realpath + 根目录 + 普通文件 + mediaMaxBytes
+  → transport.sendMedia({ kind, data, fileName })
+  → 返回“已发送文件到微信：<name>”
+```
+
+工具只对微信归属会话生效；路径与大小校验和 `[[send-file:...]]` 共用同一套逻辑，
+适合“把生成的 PPT/PDF 发给我”这类请求。
 
 审批（1/2/3）：
 
@@ -165,6 +178,7 @@ src/paths.ts        状态目录、文件路径
 src/store.ts        JSON 文件读写、binding、session map、去重
 src/lock.ts         单实例锁 + 心跳
 src/transport.ts    Transport 接口 + WechatSdkTransport 实现（含登录/凭据）
+src/tools.ts        wechat_send_file 工具：把项目内文件发到当前微信会话
 src/bridge.ts       入站消息 → prompt → 等完成 → 回复；媒体/审批/表单编排
 src/media.ts        入站媒体落盘、出站媒体指令解析、过期媒体清理
 src/permissions.ts  permission.asked → 微信 1/2/3 → permission.reply
@@ -277,14 +291,14 @@ M1 验收：
 - 单测覆盖：去重、session 映射、分片、队列串行、命令解析。
 - 真实环境：插件加载无报错；扫码后微信发一条消息能收到 agent 回复。
 
-M2（已完成）：媒体双向、远程权限审批、`question` 表单转发、共享会话完善。
+M2（已完成）：媒体双向、`wechat_send_file` 文件发送工具、远程权限审批、`question` 表单转发、共享会话完善。
 
 M2 验收：
 
 - `npm run typecheck` 通过。
 - 单测覆盖：媒体落盘/魔数嗅探/指令解析/越界与超大拒绝（入站出站）、审批 1/2/3 与 FIFO、
   表单逐字段与超时取消、超时后队列继续阻塞与恢复、`stop` 清理 pending、共享模式执行结果归属、
-  transport 媒体映射、bridge 入站媒体与审批/表单集成。
+  transport 媒体映射、文件发送工具、bridge 入站媒体与审批/表单集成。
 - 真实环境：微信发图片能在会话里看到附件；agent 输出 `[[send-image:...]]` 能收到图片；
   权限请求能收到卡片且回复 1/2/3 生效；表单能逐字段填完或被 `/cancel` 取消。
 

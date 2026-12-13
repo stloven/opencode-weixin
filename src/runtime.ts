@@ -11,7 +11,7 @@ import type { Logger } from "./log.ts"
 import { pruneMedia } from "./media.ts"
 import { ensureStateDirs, type Paths } from "./paths.ts"
 import type { Binding, StateStore } from "./store.ts"
-import { WechatSdkTransport, type Credentials, type LoginEvent, type Transport } from "./transport.ts"
+import { WechatSdkTransport, type Credentials, type LoginEvent, type OutboundMediaContent, type Transport } from "./transport.ts"
 
 export interface RuntimeDeps {
   ctx: Plugin.Context
@@ -26,7 +26,7 @@ export class Runtime {
   private readonly options: ResolvedOptions
   private readonly paths: Paths
   private readonly store: StateStore
-  private readonly logger: Logger
+  readonly logger: Logger
   private readonly transport: Transport
 
   private bridge?: Bridge
@@ -296,6 +296,26 @@ export class Runtime {
       `白名单：${binding?.allowFrom.join(", ") || "-"}`,
       `二维码文件：${this.paths.qrPng}`,
     ].join("\n")
+  }
+
+  get mediaMaxBytes(): number {
+    return this.options.mediaMaxBytes
+  }
+
+  get mediaRoots(): string[] {
+    const binding = this.binding
+    return binding ? [binding.directory, this.paths.mediaDir] : [this.paths.mediaDir]
+  }
+
+  /** 发送工具使用：会话对应的微信用户。 */
+  resolveWechatUser(sessionID: string): string | undefined {
+    return this.bridge?.resolveWechatUser(sessionID)
+  }
+
+  /** 发送工具使用：向微信用户推送媒体文件。 */
+  async sendWechatMedia(userId: string, content: OutboundMediaContent): Promise<void> {
+    if (!this.bridge?.running) throw new Error("微信桥接未运行，无法发送文件")
+    await this.bridge.sendMediaToUser(userId, content)
   }
 
   async notify(sessionID: string, text: string): Promise<void> {

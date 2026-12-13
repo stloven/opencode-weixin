@@ -1,7 +1,7 @@
 {
   "name": "@stloven/opencode-weixin",
-  "version": "0.1.0",
-  "description": "OpenCode Weixin Bridge — WeChat (iLink / ClawBot) channel plugin for OpenCode: text, media, voice transcription, remote approvals and forms.",
+  "version": "0.2.0",
+  "description": "OpenCode Weixin Bridge — WeChat (iLink / ClawBot) channel plugin for OpenCode: text, media, voice transcription, file sending tool, remote approvals and forms.",
   "license": "MIT",
   "author": "stloven <stloven@163.com>",
   "type": "module",
@@ -12,6 +12,7 @@
     "src",
     "docs",
     "README.md",
+    "CHANGELOG.md",
     "SECURITY.md",
     "LICENSE"
   ],
@@ -37,11 +38,14 @@
     "url": "https://github.com/stloven/opencode-weixin/issues"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "release:verify": "npm run typecheck && npm test",
+    "prepublishOnly": "npm run release:verify"
   },
   "dependencies": {
     "@wechatbot/wechatbot": "^2.4.0",

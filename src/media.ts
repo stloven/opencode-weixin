@@ -138,9 +138,41 @@ export interface OutboundPlan {
   warnings: string[]
 }
 
+export interface OutboundResolveOptions {
+  roots: string[]
+  maxBytes: number
+}
+
+export interface OutboundResolution {
+  media?: OutboundMedia
+  /** 解析失败的原因；成功时不存在。 */
+  warning?: string
+}
+
+interface ResolvedFile {
+  path: string
+  bytes: number
+}
+
+interface FileResolution {
+  file?: ResolvedFile
+  warning?: string
+}
+
 const SEND_COMMAND = /\[\[send-(image|file|video):\s*([^\]\n]*?)\s*\]\]/gi
 
-function formatBytes(bytes: number): string {
+const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"])
+const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".webm", ".mkv", ".avi"])
+
+/** 根据扩展名推断出站媒体类型；未知扩展名按普通文件处理。 */
+export function outboundKindFor(fileName: string): OutboundKind {
+  const ext = path.extname(fileName).toLowerCase()
+  if (IMAGE_EXTENSIONS.has(ext)) return "image"
+  if (VIDEO_EXTENSIONS.has(ext)) return "video"
+  return "file"
+}
+
+export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) {
     const mb = bytes / (1024 * 1024)
     return `${Number.isInteger(mb) ? mb.toFixed(0) : mb.toFixed(1)} MB`
@@ -163,6 +195,61 @@ async function realpathOrUndefined(target: string): Promise<string | undefined> 
   }
 }
 
+async function resolveRoots(roots: string[]): Promise<string[]> {
+  const list = await Promise.all(roots.map((root) => realpathOrUndefined(root)))
+  return list.filter((root): root is string => root !== undefined)
+}
+
+async function resolveOutboundPath(
+  rawPath: string,
+  opts: { roots: string[]; base: string; maxBytes: number },
+): Promise<FileResolution> {
+  if (!rawPath) return { warning: "文件不存在" }
+
+  const candidate = path.isAbsolute(rawPath) ? rawPath : path.resolve(opts.base, rawPath)
+  const real = await realpathOrUndefined(candidate)
+  if (!real) return { warning: "文件不存在" }
+
+  if (!opts.roots.some((root) => isInside(root, real))) return { warning: "路径越界" }
+
+  let stat
+  try {
+    stat = await fs.stat(real)
+  } catch {
+    return { warning: "文件不存在" }
+  }
+  if (!stat.isFile()) return { warning: "不是文件" }
+  if (stat.size > opts.maxBytes) {
+    return { warning: `文件过大（超过 ${formatBytes(opts.maxBytes)}）` }
+  }
+
+  return { file: { path: real, bytes: stat.size } }
+}
+
+/**
+ * 校验单个待发送文件：解析相对路径、限制在允许的根目录内、拒绝目录和超大文件。
+ * 供出站指令解析和微信发送工具共用。
+ */
+export async function resolveOutboundFile(
+  rawPath: string,
+  opts: OutboundResolveOptions,
+  kind?: OutboundKind,
+): Promise<OutboundResolution> {
+  const roots = await resolveRoots(opts.roots)
+  const result = await resolveOutboundPath(rawPath.trim(), {
+    roots,
+    base: opts.roots[0] ?? process.cwd(),
+    maxBytes: opts.maxBytes,
+  })
+  if (!result.file) return { warning: result.warning }
+  return {
+    media: {
+      ...result.file,
+      kind: kind ?? outboundKindFor(path.basename(result.file.path)),
+    },
+  }
+}
+
 /**
  * Parse `[[send-image:<path>]]` style directives out of a reply.
  *
@@ -173,8 +260,7 @@ export async function planOutboundMedia(
   text: string,
   opts: { roots: string[]; maxBytes: number },
 ): Promise<OutboundPlan> {
-  const rootList = await Promise.all(opts.roots.map((root) => realpathOrUndefined(root)))
-  const roots = rootList.filter((root): root is string => root !== undefined)
+  const roots = await resolveRoots(opts.roots)
   const base = opts.roots[0] ?? process.cwd()
 
   const media: OutboundMedia[] = []
@@ -186,44 +272,12 @@ export async function planOutboundMedia(
     const label = match[0]
     if (!kind) continue
 
-    const warn = (reason: string) => {
-      warnings.push(`⚠️ 已忽略发送指令 ${label}：${reason}`)
-    }
-
-    if (!rawPath) {
-      warn("文件不存在")
+    const result = await resolveOutboundPath(rawPath, { roots, base, maxBytes: opts.maxBytes })
+    if (!result.file) {
+      warnings.push(`⚠️ 已忽略发送指令 ${label}：${result.warning ?? "未知原因"}`)
       continue
     }
-
-    const candidate = path.isAbsolute(rawPath) ? rawPath : path.resolve(base, rawPath)
-    const real = await realpathOrUndefined(candidate)
-    if (!real) {
-      warn("文件不存在")
-      continue
-    }
-
-    if (!roots.some((root) => isInside(root, real))) {
-      warn("路径越界")
-      continue
-    }
-
-    let stat
-    try {
-      stat = await fs.stat(real)
-    } catch {
-      warn("文件不存在")
-      continue
-    }
-    if (!stat.isFile()) {
-      warn("不是文件")
-      continue
-    }
-    if (stat.size > opts.maxBytes) {
-      warn(`文件过大（超过 ${formatBytes(opts.maxBytes)}）`)
-      continue
-    }
-
-    media.push({ path: real, kind, bytes: stat.size })
+    media.push({ ...result.file, kind })
   }
 
   return { text: cleanText(text), media, warnings }

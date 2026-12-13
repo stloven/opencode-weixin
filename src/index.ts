@@ -6,6 +6,7 @@ import { createLogger, setLogFile, type Logger } from "./log.ts"
 import { ensureStateDirs, resolvePaths } from "./paths.ts"
 import { Runtime } from "./runtime.ts"
 import { StateStore } from "./store.ts"
+import { registerWechatTools } from "./tools.ts"
 
 interface SharedRuntime {
   runtime: Runtime
@@ -83,6 +84,7 @@ export default Plugin.define({
       existing.refs += 1
       logger.debug(`复用已加载的微信运行时（${ctx.location.directory}）`)
       await registerCommands(ctx, existing.runtime)
+      if (options.media) await registerWechatTools(ctx, existing.runtime)
       return () => releaseShared(key, logger)
     }
     if (existing) {
@@ -98,6 +100,7 @@ export default Plugin.define({
 
     try {
       await registerCommands(ctx, runtime)
+      if (options.media) await registerWechatTools(ctx, runtime)
       await runtime.init()
     } catch (error) {
       sharedRuntimes().delete(key)

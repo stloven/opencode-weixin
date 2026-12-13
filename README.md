@@ -1,7 +1,5 @@
 # OpenCode Weixin Bridge
 
-[![CI](https://github.com/stloven/opencode-weixin/actions/workflows/ci.yml/badge.svg)](https://github.com/stloven/opencode-weixin/actions/workflows/ci.yml)
-
 把微信 ClawBot（腾讯 iLink Bot 协议）接到 OpenCode V2 的 server 插件。不需要 OpenClaw。
 
 npm 包：`@stloven/opencode-weixin` · 仓库：[stloven/opencode-weixin](https://github.com/stloven/opencode-weixin)
@@ -11,10 +9,11 @@ npm 包：`@stloven/opencode-weixin` · 仓库：[stloven/opencode-weixin](https
 - 白名单、去重、typing、长回复分片、断线重连、单实例长轮询
 - `/wx-login`、`/wx-status`、`/wx-use`、`/wx-logout` 命令
 - 图片/文件/视频双向：入站自动下载给 agent，出站用 `[[send-image:<path>]]` 等指令回传
+- agent 可调用 `wechat_send_file` 工具，把项目内的 PPT、PDF、图片等文件直接发到微信
 - 权限审批转发到微信（回复 1/2/3）、`question` 表单逐字段填写
 - 只推送最终结果与审批/表单这类必要过程，不发送“正在思考/正在执行”等进度消息，尽量少占用微信主动推送配额
 
-当前是 M2（媒体双向、远程审批、表单、语音转写）。TUI 二维码弹窗、状态页和 push 通知接管在 M3。
+当前是 M2（媒体双向、文件发送工具、远程审批、表单、语音转写）。TUI 二维码弹窗、状态页和 push 通知接管在 M3。
 
 ## 环境要求
 
@@ -136,6 +135,9 @@ git clone https://github.com/stloven/opencode-weixin.git
   解析后）位于绑定项目目录或状态目录 `media/` 内，指向普通文件，且大小不超过
   `mediaMaxBytes`（默认 20 MB）。合法指令会从文本中移除并单独发送媒体；被拒绝的指令
   会回一条 `⚠️ 已忽略发送指令 …：<原因>`。单次回复最多发送 10 个媒体，超出部分会跳过并提示。
+- 工具：agent 也可以调用 `wechat_send_file`（参数 `path`）直接发送单个文件，路径和大小
+  校验与指令一致。适合“把生成的 PPT/PDF 发给我”这类请求；文件必须先存在，若不存在就让
+  agent 先生成到项目目录再发送。工具与指令可以同时使用，单次调用只发一个文件。
 
 `media: false` 时保持 M1 行为：入站媒体只回复“暂不支持…消息”。
 
@@ -198,7 +200,7 @@ git clone https://github.com/stloven/opencode-weixin.git
 | `remotePermission` | `true` | 是否把权限审批转发到微信 |
 | `forms` | `true` | 是否把 `question` 表单转发到微信 |
 | `formTimeoutMs` | `900000` | 微信侧表单超时（默认 15 分钟）；0 表示不超时 |
-| `botAgent` | `opencode-weixin/0.1.0` | 发送给 iLink 的 UA 标识 |
+| `botAgent` | `opencode-weixin/0.2.0` | 发送给 iLink 的 UA 标识 |
 | `verifyPin` | `false` | 绑定是否要求手机 PIN（当前版本不支持交互式输入） |
 | `logLevel` | `info` | `debug` `info` `warn` `error` `silent` |
 
@@ -241,7 +243,7 @@ npm test
 - 回复提取与分片、去重、会话映射、锁、队列串行；
 - 媒体保存、出站指令解析与路径越界拦截、SDK SendContent 映射；
 - 权限审批 FIFO 与 1/2/3 解析、表单逐字段问答/取消/超时；
-- 入站图片→prompt 附件、出站媒体、审批/表单事件、不推送过程性消息；
+- 入站图片→prompt 附件、出站媒体、`wechat_send_file` 工具、审批/表单事件、不推送过程性消息；
 - 用本地假 iLink 服务跑通“登录 → 收消息 → 回复”全链路。
 
 查看插件是否加载：
@@ -256,6 +258,18 @@ opencode api get '/api/plugin?location%5Bdirectory%5D=<repo>'
 ```bash
 opencode api get '/api/command?location%5Bdirectory%5D=<repo>'
 ```
+
+## 发布
+
+固定发布流程见 [RELEASE.md](RELEASE.md)。发布前必须执行：
+
+```bash
+npm run release:verify
+npm pack --dry-run
+```
+
+`release:verify` 会执行类型检查和测试；敏感信息检查需按本机发布清单人工完成。
+`npm publish` 会通过 `prepublishOnly` 自动执行 `release:verify`。
 
 ## 故障排查
 

@@ -5,7 +5,13 @@ import path from "node:path"
 import test from "node:test"
 
 import { resolveOptions } from "../src/config.ts"
-import { planOutboundMedia, pruneMedia, saveInboundMedia } from "../src/media.ts"
+import {
+  outboundKindFor,
+  planOutboundMedia,
+  pruneMedia,
+  resolveOutboundFile,
+  saveInboundMedia,
+} from "../src/media.ts"
 import { resolvePaths } from "../src/paths.ts"
 
 async function makeWorkspace(t: { after: (fn: () => Promise<void>) => void }) {
@@ -216,6 +222,55 @@ test("planOutboundMedia rejects missing files, non-files and oversized files", a
   assert.ok(plan.warnings[2]?.includes("过大"))
   for (const warning of plan.warnings) assert.match(warning, /^⚠️ /)
   assert.equal(plan.text, "")
+})
+
+test("outboundKindFor routes common extensions", () => {
+  assert.equal(outboundKindFor("a.PNG"), "image")
+  assert.equal(outboundKindFor("a.mp4"), "video")
+  assert.equal(outboundKindFor("a.pptx"), "file")
+  assert.equal(outboundKindFor("a.unknown"), "file")
+})
+
+test("resolveOutboundFile validates a single file for tool calls", async (t) => {
+  const { project: root } = await makeWorkspace(t)
+  const ppt = path.join(root, "deck.pptx")
+  await fs.writeFile(ppt, Buffer.from("ppt-bytes"))
+  await fs.writeFile(path.join(root, "shot.png"), "png")
+
+  const ok = await resolveOutboundFile("deck.pptx", { roots: [root], maxBytes: 1024 })
+  assert.equal(ok.warning, undefined)
+  assert.equal(ok.media?.path, ppt)
+  assert.equal(ok.media?.kind, "file")
+  assert.equal(ok.media?.bytes, 9)
+
+  const image = await resolveOutboundFile("shot.png", { roots: [root], maxBytes: 1024 })
+  assert.equal(image.media?.kind, "image")
+
+  const missing = await resolveOutboundFile("nope.pptx", { roots: [root], maxBytes: 1024 })
+  assert.equal(missing.media, undefined)
+  assert.match(missing.warning ?? "", /不存在/)
+})
+
+test("resolveOutboundFile rejects escaped, non-file and oversized paths", async (t) => {
+  const { project: root } = await makeWorkspace(t)
+  const sibling = `${root}c`
+  await fs.mkdir(sibling, { recursive: true })
+  await fs.writeFile(path.join(sibling, "evil.pptx"), "x")
+  const folder = path.join(root, "folder")
+  await fs.mkdir(folder, { recursive: true })
+  await fs.writeFile(path.join(root, "big.pptx"), Buffer.alloc(2048))
+
+  const outside = await resolveOutboundFile(path.join(sibling, "evil.pptx"), {
+    roots: [root],
+    maxBytes: 1024,
+  })
+  assert.match(outside.warning ?? "", /越界/)
+
+  const directory = await resolveOutboundFile("folder", { roots: [root], maxBytes: 1024 })
+  assert.match(directory.warning ?? "", /不是文件/)
+
+  const big = await resolveOutboundFile("big.pptx", { roots: [root], maxBytes: 1024 })
+  assert.match(big.warning ?? "", /过大/)
 })
 
 test("pruneMedia deletes stale files and keeps fresh ones", async (t) => {

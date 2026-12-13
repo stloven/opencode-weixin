@@ -13,7 +13,7 @@ import { PermissionBroker } from "./permissions.ts"
 import { KeyedQueue } from "./queue.ts"
 import { chunkText, extractAssistantReply, type MessageLike } from "./reply.ts"
 import type { Binding, SessionRecord, StateStore } from "./store.ts"
-import type { DownloadedMedia, InboundMessage, InboundType, Transport } from "./transport.ts"
+import type { DownloadedMedia, InboundMessage, InboundType, OutboundMediaContent, Transport } from "./transport.ts"
 
 const EVENT_TYPES = [
   "session.execution.succeeded",
@@ -217,6 +217,16 @@ export class Bridge {
     const binding = this.getBinding()
     if (binding?.mode === "shared") return binding.userId
     return this.sessionOwners.get(sessionID)
+  }
+
+  /** 工具调用入口：会话对应的微信用户，没有归属时返回 undefined。 */
+  resolveWechatUser(sessionID: string): string | undefined {
+    return this.resolveOwner(sessionID)
+  }
+
+  /** 工具调用入口：主动向微信用户推送一个媒体文件。 */
+  async sendMediaToUser(userId: string, content: OutboundMediaContent): Promise<void> {
+    await this.transport.sendMedia(userId, content)
   }
 
   private subscribeEvents(): void {
